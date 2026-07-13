@@ -5,8 +5,9 @@ An Instagram-like web app built with **React (Vite)**, **Tailwind CSS**, and **S
 
 ## Features
 - **Phase A (built):** email/password auth, feed, image/video upload, likes, comments,
-  copy-link share.
-- **Phase B (next):** profiles, follow / unfollow, user search (Explore).
+  share/repost to your own page (plus a copy-link button). Each user's profile is their
+  personal feed showing their own posts and anything they've shared.
+- **Phase B (next):** follow / unfollow, follower counts, user search (Explore).
 - **Phase C (next):** realtime chat between users.
 
 ## Prerequisites

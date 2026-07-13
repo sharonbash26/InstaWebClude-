@@ -2,30 +2,56 @@ import { supabase } from '../supabaseClient'
 
 // ---------- POSTS ----------
 
-// Fetch posts newest-first, joined with author profile, like count, and comments.
+// Reusable select: a post joined with its author, likes, shares, and comments.
+const POST_SELECT = `
+  id, media_url, media_type, caption, created_at,
+  author:profiles!posts_user_id_fkey ( id, username, avatar_url, full_name ),
+  likes ( user_id ),
+  shares ( user_id ),
+  comments ( id, content, created_at, user_id,
+    author:profiles!comments_user_id_fkey ( id, username, avatar_url ) )
+`
+
+// Fetch posts newest-first for the global home feed.
 export async function getFeed() {
   const { data, error } = await supabase
     .from('posts')
-    .select(
-      `id, media_url, media_type, caption, created_at,
-       author:profiles!posts_user_id_fkey ( id, username, avatar_url, full_name ),
-       likes ( user_id ),
-       comments ( id, content, created_at, user_id,
-         author:profiles!comments_user_id_fkey ( id, username, avatar_url ) )`
-    )
+    .select(POST_SELECT)
     .order('created_at', { ascending: false })
   if (error) throw error
   return data
 }
 
-export async function getPostsByUser(userId) {
-  const { data, error } = await supabase
-    .from('posts')
-    .select('id, media_url, media_type, caption, created_at')
-    .eq('user_id', userId)
-    .order('created_at', { ascending: false })
-  if (error) throw error
-  return data
+// A user's own page/feed: their own posts + posts they've shared (reposted),
+// merged and sorted newest-first. Shared items carry `sharedBy` for attribution.
+export async function getUserFeed(userId, username) {
+  const [ownRes, sharedRes] = await Promise.all([
+    supabase
+      .from('posts')
+      .select(POST_SELECT)
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('shares')
+      .select(`created_at, post:posts!shares_post_id_fkey ( ${POST_SELECT} )`)
+      .eq('user_id', userId)
+      .order('created_at', { ascending: false }),
+  ])
+  if (ownRes.error) throw ownRes.error
+  if (sharedRes.error) throw sharedRes.error
+
+  const own = (ownRes.data || []).map((p) => ({
+    ...p,
+    sharedBy: null,
+    feedTime: p.created_at,
+  }))
+  const shared = (sharedRes.data || [])
+    .filter((s) => s.post)
+    .map((s) => ({ ...s.post, sharedBy: username, feedTime: s.created_at }))
+
+  return [...own, ...shared].sort(
+    (a, b) => new Date(b.feedTime) - new Date(a.feedTime)
+  )
 }
 
 export async function createPost({ userId, mediaUrl, mediaType, caption }) {
@@ -63,6 +89,24 @@ export async function likePost(postId, userId) {
 export async function unlikePost(postId, userId) {
   const { error } = await supabase
     .from('likes')
+    .delete()
+    .eq('post_id', postId)
+    .eq('user_id', userId)
+  if (error) throw error
+}
+
+// ---------- SHARES (repost to your own feed) ----------
+
+export async function sharePost(postId, userId) {
+  const { error } = await supabase
+    .from('shares')
+    .insert({ post_id: postId, user_id: userId })
+  if (error) throw error
+}
+
+export async function unsharePost(postId, userId) {
+  const { error } = await supabase
+    .from('shares')
     .delete()
     .eq('post_id', postId)
     .eq('user_id', userId)

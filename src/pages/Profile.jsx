@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { supabase } from '../supabaseClient'
-import { getPostsByUser } from '../lib/api'
+import { getUserFeed } from '../lib/api'
 import Avatar from '../components/Avatar'
+import PostCard from '../components/PostCard'
 
-// Phase A: basic profile with the user's posts grid.
+// A user's page = their personal feed: own posts + posts they've shared (reposts).
 // Phase B will add follower/following counts and a follow button.
 export default function Profile() {
   const { username } = useParams()
   const [profile, setProfile] = useState(null)
-  const [posts, setPosts] = useState([])
+  const [feed, setFeed] = useState([])
   const [loading, setLoading] = useState(true)
   const [notFound, setNotFound] = useState(false)
 
@@ -17,6 +18,7 @@ export default function Profile() {
     let active = true
     async function load() {
       setLoading(true)
+      setNotFound(false)
       const { data: prof } = await supabase
         .from('profiles')
         .select('*')
@@ -29,9 +31,9 @@ export default function Profile() {
         return
       }
       setProfile(prof)
-      const userPosts = await getPostsByUser(prof.id)
+      const items = await getUserFeed(prof.id, prof.username)
       if (!active) return
-      setPosts(userPosts)
+      setFeed(items)
       setLoading(false)
     }
     load()
@@ -44,8 +46,12 @@ export default function Profile() {
   if (notFound)
     return <p className="text-center text-insta-gray py-10">User not found.</p>
 
+  const ownCount = feed.filter((p) => !p.sharedBy).length
+  const sharedCount = feed.length - ownCount
+
   return (
     <div>
+      {/* Profile header */}
       <div className="flex items-center gap-6 mb-8">
         <Avatar url={profile.avatar_url} username={profile.username} size={80} />
         <div>
@@ -54,26 +60,25 @@ export default function Profile() {
             <p className="text-insta-gray text-sm">{profile.full_name}</p>
           )}
           {profile.bio && <p className="text-sm mt-1">{profile.bio}</p>}
-          <p className="text-sm mt-2 font-semibold">{posts.length} posts</p>
+          <p className="text-sm mt-2">
+            <span className="font-semibold">{ownCount}</span> posts
+            {sharedCount > 0 && (
+              <span className="text-insta-gray">
+                {'  ·  '}
+                <span className="font-semibold text-black">{sharedCount}</span> shared
+              </span>
+            )}
+          </p>
         </div>
       </div>
 
-      {posts.length === 0 ? (
-        <p className="text-center text-insta-gray py-10">No posts yet.</p>
+      {/* Personal feed */}
+      {feed.length === 0 ? (
+        <p className="text-center text-insta-gray py-10">Nothing here yet.</p>
       ) : (
-        <div className="grid grid-cols-3 gap-1">
-          {posts.map((p) => (
-            <div key={p.id} className="aspect-square bg-black overflow-hidden">
-              {p.media_type === 'video' ? (
-                <video src={p.media_url} className="w-full h-full object-cover" />
-              ) : (
-                <img
-                  src={p.media_url}
-                  alt={p.caption || 'post'}
-                  className="w-full h-full object-cover"
-                />
-              )}
-            </div>
+        <div className="max-w-xl mx-auto">
+          {feed.map((post) => (
+            <PostCard key={`${post.sharedBy || 'own'}-${post.id}`} post={post} />
           ))}
         </div>
       )}

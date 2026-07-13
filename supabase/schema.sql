@@ -128,6 +128,26 @@ create policy "Users can follow as themselves"
 create policy "Users can unfollow themselves"
   on public.follows for delete using (auth.uid() = follower_id);
 
+-- ---------- SHARES (repost to your own feed) ----------
+create table if not exists public.shares (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  post_id uuid not null references public.posts (id) on delete cascade,
+  created_at timestamptz not null default now(),
+  unique (user_id, post_id)
+);
+
+alter table public.shares enable row level security;
+
+create policy "Shares are viewable by everyone"
+  on public.shares for select using (true);
+
+create policy "Users can share as themselves"
+  on public.shares for insert with check (auth.uid() = user_id);
+
+create policy "Users can remove their own share"
+  on public.shares for delete using (auth.uid() = user_id);
+
 -- ---------- MESSAGES (chat) ----------
 create table if not exists public.messages (
   id uuid primary key default gen_random_uuid(),

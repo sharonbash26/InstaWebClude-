@@ -1,7 +1,13 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext'
-import { likePost, unlikePost, addComment } from '../lib/api'
+import {
+  likePost,
+  unlikePost,
+  addComment,
+  sharePost,
+  unsharePost,
+} from '../lib/api'
 import Avatar from './Avatar'
 
 function timeAgo(dateStr) {
@@ -16,12 +22,14 @@ export default function PostCard({ post }) {
   const { user } = useAuth()
 
   const [likes, setLikes] = useState(post.likes || [])
+  const [shares, setShares] = useState(post.shares || [])
   const [comments, setComments] = useState(post.comments || [])
   const [commentText, setCommentText] = useState('')
   const [busy, setBusy] = useState(false)
   const [copied, setCopied] = useState(false)
 
   const liked = likes.some((l) => l.user_id === user.id)
+  const shared = shares.some((s) => s.user_id === user.id)
 
   async function toggleLike() {
     // Optimistic update, revert on error.
@@ -43,6 +51,26 @@ export default function PostCard({ post }) {
     }
   }
 
+  async function toggleShare() {
+    // Repost to / remove from your own feed. Optimistic, revert on error.
+    const prev = shares
+    if (shared) {
+      setShares(shares.filter((s) => s.user_id !== user.id))
+      try {
+        await unsharePost(post.id, user.id)
+      } catch {
+        setShares(prev)
+      }
+    } else {
+      setShares([...shares, { user_id: user.id }])
+      try {
+        await sharePost(post.id, user.id)
+      } catch {
+        setShares(prev)
+      }
+    }
+  }
+
   async function submitComment(e) {
     e.preventDefault()
     const text = commentText.trim()
@@ -59,7 +87,7 @@ export default function PostCard({ post }) {
     }
   }
 
-  async function sharePost() {
+  async function copyLink() {
     const url = `${window.location.origin}/?post=${post.id}`
     try {
       await navigator.clipboard.writeText(url)
@@ -75,6 +103,16 @@ export default function PostCard({ post }) {
 
   return (
     <article className="card mb-6 overflow-hidden">
+      {/* Repost attribution banner */}
+      {post.sharedBy && (
+        <div className="px-4 pt-2 text-xs text-insta-gray flex items-center gap-1">
+          <span>🔁</span>
+          <span>
+            <span className="font-semibold">{post.sharedBy}</span> shared this
+          </span>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex items-center gap-3 px-4 py-3">
         <Link to={`/profile/${author.username}`}>
@@ -107,8 +145,15 @@ export default function PostCard({ post }) {
           {liked ? '❤️' : '🤍'}
         </button>
         <button
-          onClick={sharePost}
-          className="text-xl leading-none"
+          onClick={toggleShare}
+          className={`text-xl leading-none ${shared ? '' : 'grayscale opacity-60'}`}
+          title={shared ? 'Remove from your feed' : 'Share to your feed'}
+        >
+          🔁
+        </button>
+        <button
+          onClick={copyLink}
+          className="text-xl leading-none opacity-70 hover:opacity-100"
           title="Copy link"
         >
           🔗
@@ -116,9 +161,16 @@ export default function PostCard({ post }) {
         {copied && <span className="text-xs text-green-600">Link copied!</span>}
       </div>
 
-      {/* Like count */}
-      <div className="px-4 pt-2 text-sm font-semibold">
-        {likes.length} {likes.length === 1 ? 'like' : 'likes'}
+      {/* Like + share counts */}
+      <div className="px-4 pt-2 text-sm font-semibold flex gap-3">
+        <span>
+          {likes.length} {likes.length === 1 ? 'like' : 'likes'}
+        </span>
+        {shares.length > 0 && (
+          <span className="text-insta-gray font-normal">
+            {shares.length} {shares.length === 1 ? 'share' : 'shares'}
+          </span>
+        )}
       </div>
 
       {/* Caption */}
