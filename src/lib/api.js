@@ -95,6 +95,43 @@ export async function unlikePost(postId, userId) {
   if (error) throw error
 }
 
+// ---------- MESSAGES (1-on-1 chat) ----------
+
+// All other users you can start a chat with.
+export async function getAllProfiles(exceptUserId) {
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, username, full_name, avatar_url')
+    .neq('id', exceptUserId)
+    .order('username', { ascending: true })
+  if (error) throw error
+  return data
+}
+
+// Full conversation between me and another user, oldest-first.
+export async function getMessagesWith(myId, otherId) {
+  const { data, error } = await supabase
+    .from('messages')
+    .select('id, sender_id, receiver_id, content, created_at')
+    .or(
+      `and(sender_id.eq.${myId},receiver_id.eq.${otherId}),` +
+        `and(sender_id.eq.${otherId},receiver_id.eq.${myId})`
+    )
+    .order('created_at', { ascending: true })
+  if (error) throw error
+  return data
+}
+
+export async function sendMessage(senderId, receiverId, content) {
+  const { data, error } = await supabase
+    .from('messages')
+    .insert({ sender_id: senderId, receiver_id: receiverId, content })
+    .select('id, sender_id, receiver_id, content, created_at')
+    .single()
+  if (error) throw error
+  return data
+}
+
 // ---------- SHARES (repost to your own feed) ----------
 
 export async function sharePost(postId, userId) {
